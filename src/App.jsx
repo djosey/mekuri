@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { languages, verbs } from "./verbs.js";
 
 const STORAGE_KEY = "flashcards-settings";
@@ -27,32 +27,115 @@ function initialFlag(key) {
   return Boolean(saved?.[key]);
 }
 
+function initialMarks() {
+  const saved = loadSettings()?.marks;
+  if (!saved || typeof saved !== "object") return {};
+  const marks = {};
+  for (const [key, value] of Object.entries(saved)) {
+    if (value === "green" || value === "red") marks[key] = value;
+  }
+  return marks;
+}
+
+function initialFilter() {
+  const saved = loadSettings()?.filter;
+  return saved === "green" || saved === "red" || saved === "set" ? saved : "all";
+}
+
+function initialSetSize() {
+  const size = Number(loadSettings()?.setSize);
+  if (!Number.isInteger(size) || size < 1) return 10;
+  return size;
+}
+
+function initialSet() {
+  const saved = loadSettings()?.setKeys;
+  if (!Array.isArray(saved)) return [];
+  return saved.filter((key) => typeof key === "string" && key.split("|").length === 3);
+}
+
 function pick(list) {
   return list[Math.floor(Math.random() * list.length)];
 }
 
-function drawCard(enabledIds, previous) {
-  const direction = Math.random() < 0.5 ? "to-ja" : "from-ja";
-  const lang = pick(enabledIds);
-  let verb = pick(verbs);
+function cardKey(card) {
+  return `${card.verbId}|${card.direction}|${card.lang}`;
+}
+
+function eligibleKeys(enabledIds) {
+  const keys = [];
+  for (const verb of verbs) {
+    for (const lang of enabledIds) {
+      keys.push(`${verb.id}|to-ja|${lang}`);
+      keys.push(`${verb.id}|from-ja|${lang}`);
+    }
+  }
+  return keys;
+}
+
+function shuffle(list) {
+  const next = [...list];
+  for (let i = next.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [next[i], next[j]] = [next[j], next[i]];
+  }
+  return next;
+}
+
+function drawSet(enabledIds, size, marks) {
+  const open = eligibleKeys(enabledIds).filter((key) => marks[key] !== "green");
+  return shuffle(open).slice(0, Math.max(0, size));
+}
+
+function verbCardKeys(verbId) {
+  const keys = [];
+  for (const lang of languages) {
+    keys.push(`${verbId}|to-ja|${lang.id}`);
+    keys.push(`${verbId}|from-ja|${lang.id}`);
+  }
+  return keys;
+}
+
+function verbMark(verbId, marks) {
+  const values = verbCardKeys(verbId).map((key) => marks[key] ?? null);
+  if (values.every((value) => value === "green")) return "green";
+  if (values.every((value) => value === "red")) return "red";
+  return null;
+}
+
+function activeSetKeys(enabledIds, setKeys) {
+  const allowed = new Set(eligibleKeys(enabledIds));
+  return setKeys.filter((key) => allowed.has(key));
+}
+
+function poolFor(enabledIds, marks, filter, setKeys = []) {
+  if (filter === "set") {
+    return activeSetKeys(enabledIds, setKeys).filter((key) => marks[key] !== "green");
+  }
+  const keys = eligibleKeys(enabledIds);
+  if (filter === "all") return keys;
+  return keys.filter((key) => marks[key] === filter);
+}
+
+function drawFromPool(pool, previousKey) {
+  if (!pool.length) return null;
+  let key = pick(pool);
   let guard = 0;
-  while (
-    previous &&
-    verb.id === previous.verbId &&
-    lang === previous.lang &&
-    direction === previous.direction &&
-    verbs.length > 1 &&
-    guard < 8
-  ) {
-    verb = pick(verbs);
+  while (previousKey && key === previousKey && pool.length > 1 && guard < 8) {
+    key = pick(pool);
     guard += 1;
   }
+  const [verbId, direction, lang] = key.split("|");
   return {
-    verbId: verb.id,
-    lang,
+    verbId,
     direction,
+    lang,
     nonce: Math.random().toString(36).slice(2),
   };
+}
+
+function dealNext(enabledIds, marks, filter, previousKey, setKeys = []) {
+  return drawFromPool(poolFor(enabledIds, marks, filter, setKeys), previousKey);
 }
 
 function languageById(id) {
@@ -112,25 +195,316 @@ function GlossList({ verb, enabledIds, focusId }) {
   );
 }
 
+const directions = [
+  { id: "to-ja", label: "to", hint: "Prompt in this language, answer in Japanese" },
+  { id: "from-ja", label: "from", hint: "Prompt in Japanese, answer in this language" },
+];
+
+function markAt(marks, verbId, direction, langId) {
+  const value = marks[`${verbId}|${direction}|${langId}`];
+  return value === "green" || value === "red" ? value : "blank";
+}
+
+function directionStats(marks, langId, direction) {
+  const stats = { green: 0, red: 0, blank: 0 };
+  for (const verb of verbs) {
+    stats[markAt(marks, verb.id, direction, langId)] += 1;
+  }
+  return stats;
+}
+
+function markLabel(mark) {
+  if (mark === "green") return "check";
+  if (mark === "red") return "X";
+  return "unmarked";
+}
+
+function nextMark(mark) {
+  if (mark === "green") return "red";
+  if (mark === "red") return null;
+  return "green";
+}
+
+const wordFaces = ["de", "en", "fr", "es", "ja"];
+
+function nextWordFace(face) {
+  const index = wordFaces.indexOf(face);
+  return wordFaces[(index + 1) % wordFaces.length];
+}
+
+function wordFaceText(verb, face) {
+  if (face === "ja") return verb.polite.kana;
+  return verb[face];
+}
+
+function wordFaceLabel(face) {
+  if (face === "ja") return "日本語";
+  return languages.find((lang) => lang.id === face)?.native ?? face;
+}
+
+function verbGroups() {
+  const groups = [];
+  for (const verb of verbs) {
+    const last = groups[groups.length - 1];
+    if (!last || last.category !== verb.category) {
+      groups.push({ category: verb.category, verbs: [verb] });
+    } else {
+      last.verbs.push(verb);
+    }
+  }
+  return groups;
+}
+
+function StackedBar({ stats, label }) {
+  const parts = [
+    ["green", stats.green],
+    ["red", stats.red],
+    ["blank", stats.blank],
+  ].filter(([, count]) => count > 0);
+  return (
+    <div
+      className="bar"
+      role="img"
+      aria-label={`${label}: ${stats.green} checks, ${stats.red} X, ${stats.blank} unmarked`}
+    >
+      {parts.map(([kind, count]) => (
+        <span key={kind} className={`bar-${kind}`} style={{ flexGrow: count }} />
+      ))}
+    </div>
+  );
+}
+
+function MarkBoard({ marks, enabled, flipWords, onToggleFlipWords, onCycleMark }) {
+  const [faces, setFaces] = useState({});
+  const groups = verbGroups();
+
+  function cycleWord(verbId) {
+    setFaces((current) => {
+      const showing = current[verbId] ?? "en";
+      return { ...current, [verbId]: nextWordFace(showing) };
+    });
+  }
+  const totals = { green: 0, red: 0, blank: 0 };
+  for (const lang of languages) {
+    for (const direction of directions) {
+      const stats = directionStats(marks, lang.id, direction.id);
+      totals.green += stats.green;
+      totals.red += stats.red;
+      totals.blank += stats.blank;
+    }
+  }
+
+  return (
+    <section className="board" aria-label="Checks and X marks across languages">
+      <div className="board-head">
+        <div>
+          <h2>Marks across languages</h2>
+          <p className="board-summary">
+            <span className="n-green">{totals.green} checks</span>
+            <span className="n-red">{totals.red} X</span>
+            <span className="n-blank">{totals.blank} unmarked</span>
+          </p>
+        </div>
+        <button
+          type="button"
+          className={flipWords ? "toggle is-on" : "toggle"}
+          aria-pressed={flipWords}
+          title="Click a verb to show the next language. Japanese is kana."
+          onClick={onToggleFlipWords}
+        >
+          Flip the word
+        </button>
+      </div>
+      <p className="board-note">
+        {flipWords
+          ? "Click a verb to move through German, English, French, Spanish, and Japanese. Japanese is kana. Click a box to set a check, an X, or clear it."
+          : "Click a box to set a check, an X, or clear that one card. Flip the word to read each verb in another language."}
+      </p>
+      <div className="board-bars">
+        {languages.map((lang) => {
+          const off = !enabled.includes(lang.id);
+          return (
+            <article key={lang.id} className={off ? "lang-card is-off" : "lang-card"}>
+              <h3>
+                {lang.native}
+                {off ? <span className="off-tag">off</span> : null}
+              </h3>
+              {directions.map((direction) => {
+                const stats = directionStats(marks, lang.id, direction.id);
+                return (
+                  <div key={direction.id} className="bar-row">
+                    <div className="bar-label">
+                      <span title={direction.hint}>{direction.label}</span>
+                      <span className="bar-counts">
+                        <span className="n-green">{stats.green}</span>
+                        <span className="n-red">{stats.red}</span>
+                        <span className="n-blank">{stats.blank}</span>
+                      </span>
+                    </div>
+                    <StackedBar stats={stats} label={`${lang.native}, ${direction.hint}`} />
+                  </div>
+                );
+              })}
+            </article>
+          );
+        })}
+      </div>
+      <div className="board-scroll">
+        <table className="board-table">
+          <caption className="sr">
+            Every card for each verb. Columns are the language, then whether the prompt is in that language or in Japanese.
+          </caption>
+          <thead>
+            <tr>
+              <th className="verb-col" scope="col">
+                Verb
+              </th>
+              {languages.flatMap((lang) =>
+                directions.map((direction) => (
+                  <th
+                    key={`${lang.id}-${direction.id}`}
+                    className={enabled.includes(lang.id) ? undefined : "is-off"}
+                    scope="col"
+                    title={`${lang.native}. ${direction.hint}`}
+                  >
+                    <span className="col-lang">{lang.native}</span>
+                    <span className="col-short">{lang.id.toUpperCase()}</span>
+                    <span className="col-dir">{direction.label}</span>
+                  </th>
+                )),
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            {groups.map((group) => (
+              <Fragment key={group.category}>
+                <tr className="cat-row">
+                  <th className="verb-col" scope="rowgroup">
+                    {group.category}
+                  </th>
+                  <td colSpan={languages.length * directions.length} />
+                </tr>
+                {group.verbs.map((item) => {
+                  const face = flipWords ? faces[item.id] ?? "en" : "en";
+                  const faceText = wordFaceText(item, face);
+                  return (
+                  <tr key={item.id}>
+                    <th className="verb-col" scope="row">
+                      {flipWords ? (
+                        <button
+                          type="button"
+                          className="verb-word"
+                          lang={face === "ja" ? "ja" : face}
+                          onClick={() => cycleWord(item.id)}
+                        >
+                          <span className="verb-face-lang">{wordFaceLabel(face)}</span>
+                          <span className="verb-face">{faceText}</span>
+                        </button>
+                      ) : (
+                        item.en
+                      )}
+                    </th>
+                    {languages.flatMap((lang) =>
+                      directions.map((direction) => {
+                        const mark = markAt(marks, item.id, direction.id, lang.id);
+                        const upcoming = nextMark(mark);
+                        return (
+                          <td
+                            key={`${lang.id}-${direction.id}`}
+                            className={enabled.includes(lang.id) ? `is-${mark}` : `is-${mark} is-off`}
+                          >
+                            <button
+                              type="button"
+                              className="mark-cell"
+                              aria-label={`${item.en}, ${lang.native}, ${direction.hint}: ${markLabel(mark)}. Set to ${markLabel(upcoming ?? "blank")}.`}
+                              onClick={() => onCycleMark(item.id, direction.id, lang.id)}
+                            >
+                              <span className="swatch" aria-hidden="true">
+                                {mark === "green" ? <CheckIcon /> : null}
+                                {mark === "red" ? <XIcon /> : null}
+                              </span>
+                            </button>
+                          </td>
+                        );
+                      }),
+                    )}
+                  </tr>
+                  );
+                })}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
+      <path
+        d="M5 12.5 9.5 17 19 7"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function XIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+      <path
+        d="M7 7l10 10M17 7 7 17"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 export default function App() {
   const [enabled, setEnabled] = useState(initialEnabled);
   const [showKanji, setShowKanji] = useState(() => initialFlag("kanji"));
   const [showPhonetic, setShowPhonetic] = useState(() => initialFlag("phonetic"));
-  const [card, setCard] = useState(() => drawCard(initialEnabled(), null));
+  const [flipWords, setFlipWords] = useState(() => initialFlag("flipWords"));
+  const [marks, setMarks] = useState(initialMarks);
+  const [filter, setFilter] = useState(initialFilter);
+  const [setKeys, setSetKeys] = useState(initialSet);
+  const [setSize, setSetSize] = useState(initialSetSize);
+  const [card, setCard] = useState(() =>
+    dealNext(initialEnabled(), initialMarks(), initialFilter(), null, initialSet()),
+  );
   const [flipped, setFlipped] = useState(false);
   const [animate, setAnimate] = useState(true);
 
   useEffect(() => {
     localStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({ langs: enabled, kanji: showKanji, phonetic: showPhonetic }),
+      JSON.stringify({
+        langs: enabled,
+        kanji: showKanji,
+        phonetic: showPhonetic,
+        flipWords,
+        marks,
+        filter,
+        setKeys,
+        setSize,
+      }),
     );
-  }, [enabled, showKanji, showPhonetic]);
+  }, [enabled, showKanji, showPhonetic, flipWords, marks, filter, setKeys, setSize]);
 
   useEffect(() => {
     setCard((current) => {
-      if (current && enabled.includes(current.lang)) return current;
-      return drawCard(enabled, current);
+      const pool = poolFor(enabled, marks, filter, setKeys);
+      if (current && pool.includes(cardKey(current))) return current;
+      return drawFromPool(pool, current ? cardKey(current) : null);
     });
   }, [enabled]);
 
@@ -138,14 +512,14 @@ export default function App() {
     function onKey(event) {
       if (event.key !== "ArrowRight") return;
       event.preventDefault();
-      goNext();
+      skipCard();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
 
   function toggleLang(id) {
-    const turningOffCurrent = card.lang === id && enabled.includes(id) && enabled.length > 1;
+    const turningOffCurrent = card && card.lang === id && enabled.includes(id) && enabled.length > 1;
     if (turningOffCurrent) {
       setAnimate(false);
       setFlipped(false);
@@ -161,18 +535,129 @@ export default function App() {
     });
   }
 
-  function goNext() {
+  function showCard(next, previousKey) {
     setAnimate(false);
     setFlipped(false);
-    setCard((current) => drawCard(enabled, current));
+    setCard(next && previousKey && cardKey(next) === previousKey ? { ...next, nonce: Math.random().toString(36).slice(2) } : next);
     requestAnimationFrame(() => {
       requestAnimationFrame(() => setAnimate(true));
     });
   }
 
-  const verb = verbs.find((item) => item.id === card.verbId) ?? verbs[0];
-  const promptLang = languageById(card.lang);
-  const toJapanese = card.direction === "to-ja";
+  function grade(color) {
+    if (!card) return;
+    const key = cardKey(card);
+    const nextMarks = { ...marks, [key]: color };
+    setMarks(nextMarks);
+    showCard(dealNext(enabled, nextMarks, filter, key, setKeys), key);
+  }
+
+  function skipCard() {
+    if (!card) return;
+    const key = cardKey(card);
+    showCard(dealNext(enabled, marks, filter, key, setKeys), key);
+  }
+
+  function reveal(next) {
+    setAnimate(false);
+    setFlipped(false);
+    setCard(next);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => setAnimate(true));
+    });
+  }
+
+  function chooseFilter(next) {
+    let keys = setKeys;
+    if (next === "set" && keys.length === 0) {
+      keys = drawSet(enabled, setSize, marks);
+      setSetKeys(keys);
+    }
+    const pool = poolFor(enabled, marks, next, keys);
+    setFilter(next);
+    if (card && pool.includes(cardKey(card))) return;
+    reveal(drawFromPool(pool, card ? cardKey(card) : null));
+  }
+
+  function startNewSet() {
+    const keys = drawSet(enabled, setSize, marks);
+    setSetKeys(keys);
+    setFilter("set");
+    reveal(drawFromPool(poolFor(enabled, marks, "set", keys), null));
+  }
+
+  function applyMarks(nextMarks) {
+    setMarks(nextMarks);
+    const pool = poolFor(enabled, nextMarks, filter, setKeys);
+    if (card && pool.includes(cardKey(card))) return;
+    if (filter === "all") return;
+    reveal(drawFromPool(pool, card ? cardKey(card) : null));
+  }
+
+  function markVerb(verbId, color) {
+    const nextMarks = { ...marks };
+    for (const key of verbCardKeys(verbId)) nextMarks[key] = color;
+    applyMarks(nextMarks);
+  }
+
+  function markAllRed() {
+    const nextMarks = {};
+    for (const key of eligibleKeys(languages.map((lang) => lang.id))) nextMarks[key] = "red";
+    applyMarks(nextMarks);
+  }
+
+  function resetMarks() {
+    setMarks({});
+    if (filter === "all") return;
+    if (filter === "set") {
+      reveal(drawFromPool(activeSetKeys(enabled, setKeys), null));
+      return;
+    }
+    setAnimate(false);
+    setFlipped(false);
+    setCard(null);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => setAnimate(true));
+    });
+  }
+
+  function cycleCardMark(verbId, direction, langId) {
+    const key = `${verbId}|${direction}|${langId}`;
+    const upcoming = nextMark(marks[key] ?? null);
+    const nextMarks = { ...marks };
+    if (upcoming) nextMarks[key] = upcoming;
+    else delete nextMarks[key];
+    applyMarks(nextMarks);
+  }
+
+  function resetSetMarks() {
+    const drop = new Set(setKeys);
+    const nextMarks = {};
+    for (const [key, value] of Object.entries(marks)) {
+      if (!drop.has(key)) nextMarks[key] = value;
+    }
+    applyMarks(nextMarks);
+  }
+
+  const verb = card ? verbs.find((item) => item.id === card.verbId) ?? verbs[0] : null;
+  const promptLang = card ? languageById(card.lang) : null;
+  const toJapanese = card?.direction === "to-ja";
+  const lastMark = card ? marks[cardKey(card)] : null;
+  const counts = eligibleKeys(enabled).reduce(
+    (total, key) => {
+      if (marks[key] === "green") total.green += 1;
+      if (marks[key] === "red") total.red += 1;
+      return total;
+    },
+    { green: 0, red: 0 },
+  );
+  const markedCount = Object.keys(marks).length;
+  const setMarkedCount = setKeys.filter((key) => marks[key]).length;
+  const activeSet = activeSetKeys(enabled, setKeys);
+  const setGreen = activeSet.filter((key) => marks[key] === "green").length;
+  const setDone = filter === "set" && activeSet.length > 0 && setGreen === activeSet.length;
+  const drawableCount = eligibleKeys(enabled).filter((key) => marks[key] !== "green").length;
+  const drawCount = Math.min(setSize, drawableCount);
 
   return (
     <div className="wrap">
@@ -211,6 +696,136 @@ export default function App() {
         </div>
 
         <div className="control-block">
+          <h2>Which cards</h2>
+          <div className="toggles" role="group" aria-label="Which cards to study">
+            <button
+              type="button"
+              className={filter === "all" ? "toggle is-on" : "toggle"}
+              aria-pressed={filter === "all"}
+              onClick={() => chooseFilter("all")}
+            >
+              All cards
+            </button>
+            <button
+              type="button"
+              className={filter === "green" ? "toggle is-on is-green" : "toggle"}
+              aria-pressed={filter === "green"}
+              onClick={() => chooseFilter("green")}
+            >
+              Green checks
+              <span className="count">{counts.green}</span>
+            </button>
+            <button
+              type="button"
+              className={filter === "red" ? "toggle is-on is-red" : "toggle"}
+              aria-pressed={filter === "red"}
+              onClick={() => chooseFilter("red")}
+            >
+              Red marks
+              <span className="count">{counts.red}</span>
+            </button>
+            <button
+              type="button"
+              className={filter === "set" ? "toggle is-on" : "toggle"}
+              aria-pressed={filter === "set"}
+              onClick={() => chooseFilter("set")}
+            >
+              Set
+              <span className="count">
+                {setKeys.length ? `${setGreen}/${activeSet.length}` : setSize}
+              </span>
+            </button>
+          </div>
+          {filter === "set" ? (
+            <div className="set-tools">
+              <div className="stepper" aria-label="How many cards in the set">
+                <button
+                  type="button"
+                  aria-label="Fewer cards"
+                  onClick={() => setSetSize((size) => Math.max(1, size - 1))}
+                  disabled={setSize <= 1}
+                >
+                  −
+                </button>
+                <span>{drawCount}</span>
+                <button
+                  type="button"
+                  aria-label="More cards"
+                  onClick={() => setSetSize((size) => Math.min(drawableCount, size + 1))}
+                  disabled={setSize >= drawableCount}
+                >
+                  +
+                </button>
+              </div>
+              <button type="button" className="new-set" onClick={startNewSet} disabled={drawableCount === 0}>
+                New set
+              </button>
+              <p className="set-note">
+                {setDone
+                  ? "Every card in this set has a green check."
+                  : "New sets come from unmarked and red cards, then cycle until each one is green."}
+              </p>
+            </div>
+          ) : null}
+          <details className="word-menu">
+            <summary>English words</summary>
+            <ul className="word-list">
+              {verbs.map((item) => {
+                const state = verbMark(item.id, marks);
+                return (
+                  <li key={item.id}>
+                    <span>{item.en}</span>
+                    <button
+                      type="button"
+                      className={state === "green" ? "mini is-green" : "mini"}
+                      aria-label={`Green check for ${item.en}`}
+                      aria-pressed={state === "green"}
+                      onClick={() => markVerb(item.id, "green")}
+                    >
+                      <CheckIcon />
+                    </button>
+                    <button
+                      type="button"
+                      className={state === "red" ? "mini is-red" : "mini"}
+                      aria-label={`Red mark for ${item.en}`}
+                      aria-pressed={state === "red"}
+                      onClick={() => markVerb(item.id, "red")}
+                    >
+                      <XIcon />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </details>
+          <div className="mark-actions">
+            <button
+              type="button"
+              className="reset"
+              onClick={resetMarks}
+              disabled={markedCount === 0}
+            >
+              Reset checks
+            </button>
+            <button
+              type="button"
+              className="reset"
+              onClick={resetSetMarks}
+              disabled={setMarkedCount === 0}
+              title="Clears checks and X marks on the cards in this set. Cards outside the set stay as they are."
+            >
+              Reset checks in this set
+            </button>
+            <button type="button" className="reset" onClick={markAllRed}>
+              Set all cards to X
+            </button>
+          </div>
+        </div>
+      </section>
+      </div>
+
+      <div className="stage">
+        <div className="script-bar">
           <h2>Japanese on the card</h2>
           <div className="toggles" role="group" aria-label="Japanese script">
             <span className="chip-lock" title="Hiragana and katakana stay visible">
@@ -234,10 +849,7 @@ export default function App() {
             </button>
           </div>
         </div>
-      </section>
-      </div>
-
-      <div className="stage">
+        {card && verb && promptLang ? (
         <button
           type="button"
           className="card-hit"
@@ -251,7 +863,11 @@ export default function App() {
             }
           >
             <div className="face face-front" aria-hidden={flipped}>
-              <p className="category">{verb.category}</p>
+              <p className="category">
+                {verb.category}
+                {lastMark === "green" ? <span className="badge badge-green">Green check</span> : null}
+                {lastMark === "red" ? <span className="badge badge-red">Red mark</span> : null}
+              </p>
               <p className="prompt-lang">{toJapanese ? promptLang.native : "Japanese"}</p>
               {toJapanese ? (
                 <p className={`hero-gloss${promptLang && verb[card.lang].length > 22 ? " is-long" : ""}`}>
@@ -272,7 +888,11 @@ export default function App() {
             </div>
 
             <div className="face face-back" aria-hidden={!flipped}>
-              <p className="category">{verb.category}</p>
+              <p className="category">
+                {verb.category}
+                {lastMark === "green" ? <span className="badge badge-green">Green check</span> : null}
+                {lastMark === "red" ? <span className="badge badge-red">Red mark</span> : null}
+              </p>
               <p className="prompt-lang">{toJapanese ? "Japanese" : promptLang.name}</p>
               {toJapanese ? (
                 <JapaneseBlock
@@ -300,15 +920,69 @@ export default function App() {
             </div>
           </div>
         </button>
+        ) : (
+          <div className="empty-card">
+            {filter === "set" && setDone ? (
+              <>
+                <p>All {activeSet.length} are green.</p>
+                <button type="button" className="new-set" onClick={startNewSet} disabled={drawableCount === 0}>
+                  New set of {drawCount}
+                </button>
+              </>
+            ) : (
+              <>
+                <p>
+                  {filter === "green"
+                    ? "No green checks yet."
+                    : filter === "set"
+                      ? drawableCount === 0
+                        ? "No unmarked or red cards left."
+                        : "No cards left in this set."
+                      : "No red marks yet."}
+                </p>
+                <p className="hint">
+                  {filter === "set"
+                    ? "Draw a new set, or switch back to all cards."
+                    : "Switch back to all cards, or mark a few first."}
+                </p>
+              </>
+            )}
+          </div>
+        )}
 
         <div className="actions">
-          <button type="button" className="next" onClick={goNext}>
-            Next card
+          <button
+            type="button"
+            className="mark mark-green"
+            onClick={() => grade("green")}
+            disabled={!card}
+            aria-label="Green check"
+          >
+            <CheckIcon />
           </button>
-          <p className="keyhint">Right arrow also deals the next card.</p>
+          <button
+            type="button"
+            className="mark mark-red"
+            onClick={() => grade("red")}
+            disabled={!card}
+            aria-label="Red mark"
+          >
+            <XIcon />
+          </button>
+          <button type="button" className="skip" onClick={skipCard} disabled={!card}>
+            Skip
+          </button>
+          <p className="keyhint">Right arrow skips without a mark.</p>
         </div>
       </div>
       </div>
+      <MarkBoard
+        marks={marks}
+        enabled={enabled}
+        flipWords={flipWords}
+        onToggleFlipWords={() => setFlipWords((value) => !value)}
+        onCycleMark={cycleCardMark}
+      />
     </div>
   );
 }
