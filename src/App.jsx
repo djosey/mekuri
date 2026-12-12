@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { languages, verbs } from "./verbs.js";
 
 const STORAGE_KEY = "flashcards-settings";
@@ -85,6 +85,18 @@ function shuffle(list) {
 function drawSet(enabledIds, size, marks) {
   const open = eligibleKeys(enabledIds).filter((key) => marks[key] !== "green");
   return shuffle(open).slice(0, Math.max(0, size));
+}
+
+function categorySetKeys(category, enabledIds) {
+  const keys = [];
+  for (const verb of verbs) {
+    if (verb.category !== category) continue;
+    for (const lang of enabledIds) {
+      keys.push(`${verb.id}|to-ja|${lang}`);
+      keys.push(`${verb.id}|from-ja|${lang}`);
+    }
+  }
+  return shuffle(keys);
 }
 
 function verbCardKeys(verbId) {
@@ -274,7 +286,7 @@ function StackedBar({ stats, label }) {
   );
 }
 
-function MarkBoard({ marks, enabled, flipWords, onToggleFlipWords, onCycleMark }) {
+function MarkBoard({ marks, enabled, flipWords, onToggleFlipWords, onCycleMark, onStartCategorySet }) {
   const [faces, setFaces] = useState({});
   const groups = verbGroups();
 
@@ -380,7 +392,17 @@ function MarkBoard({ marks, enabled, flipWords, onToggleFlipWords, onCycleMark }
               <Fragment key={group.category}>
                 <tr className="cat-row">
                   <th className="verb-col" scope="rowgroup">
-                    {group.category}
+                    <span className="cat-label">
+                      <span>{group.category}</span>
+                      <button
+                        type="button"
+                        className="cat-set"
+                        aria-label={`Make a set of ${group.category}`}
+                        onClick={() => onStartCategorySet(group.category)}
+                      >
+                        Make set
+                      </button>
+                    </span>
                   </th>
                   <td colSpan={languages.length * directions.length} />
                 </tr>
@@ -478,6 +500,7 @@ export default function App() {
   const [filter, setFilter] = useState(initialFilter);
   const [setKeys, setSetKeys] = useState(initialSet);
   const [setSize, setSetSize] = useState(initialSetSize);
+  const stageRef = useRef(null);
   const [card, setCard] = useState(() =>
     dealNext(initialEnabled(), initialMarks(), initialFilter(), null, initialSet()),
   );
@@ -579,11 +602,19 @@ export default function App() {
     reveal(drawFromPool(pool, card ? cardKey(card) : null));
   }
 
-  function startNewSet() {
-    const keys = drawSet(enabled, setSize, marks);
+  function beginSet(keys) {
     setSetKeys(keys);
     setFilter("set");
     reveal(drawFromPool(poolFor(enabled, marks, "set", keys), null));
+    stageRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function startNewSet() {
+    beginSet(drawSet(enabled, setSize, marks));
+  }
+
+  function startCategorySet(category) {
+    beginSet(categorySetKeys(category, enabled));
   }
 
   function applyMarks(nextMarks) {
@@ -824,7 +855,7 @@ export default function App() {
       </section>
       </div>
 
-      <div className="stage">
+      <div className="stage" ref={stageRef}>
         <div className="script-bar">
           <h2>Japanese on the card</h2>
           <div className="toggles" role="group" aria-label="Japanese script">
@@ -982,6 +1013,7 @@ export default function App() {
         flipWords={flipWords}
         onToggleFlipWords={() => setFlipWords((value) => !value)}
         onCycleMark={cycleCardMark}
+        onStartCategorySet={startCategorySet}
       />
     </div>
   );

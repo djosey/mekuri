@@ -620,6 +620,7 @@ h1 {
 .mini:focus-visible,
 .mark-cell:focus-visible,
 .verb-word:focus-visible,
+.cat-set:focus-visible,
 .toggle:focus-visible {
   outline: 2px solid var(--seal);
   outline-offset: 3px;
@@ -896,6 +897,30 @@ h1 {
   font-size: 0.72rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
+}
+
+.cat-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px 8px;
+}
+
+.cat-set {
+  flex: none;
+  padding: 3px 8px;
+  border: 1px solid #d9cebe;
+  border-radius: 999px;
+  background: #fffdf8;
+  color: var(--ink);
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.cat-set:hover {
+  border-color: var(--ink);
 }
 
 .board-table tbody tr:not(.cat-row):hover th,
