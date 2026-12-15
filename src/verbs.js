@@ -10,6 +10,9 @@ const everyday = "Everyday activities";
 const communication = "Communication and learning";
 const movement = "Movement and transportation";
 const shopping = "Shopping and social activities";
+const numbers = "Numbers";
+const days = "Days of the week";
+const months = "Months of the year";
 
 function verb(category, polite, dictionary, glosses) {
   return {
@@ -23,6 +26,16 @@ function verb(category, polite, dictionary, glosses) {
 
 function form(kanji, kana, romaji) {
   return { kanji, kana, romaji };
+}
+
+function word(id, category, reading, glosses) {
+  return {
+    id,
+    category,
+    polite: reading,
+    dictionary: null,
+    ...glosses,
+  };
 }
 
 export const verbs = [
@@ -347,5 +360,266 @@ export const verbs = [
     en: "to receive",
     fr: "recevoir",
     es: "recibir",
+  }),
+
+  word("n0", numbers, form("零", "ゼロ", "zero"), {
+    de: "null",
+    en: "zero",
+    fr: "zéro",
+    es: "cero",
+  }),
+  word("n1", numbers, form("一", "いち", "ichi"), {
+    de: "eins",
+    en: "one",
+    fr: "un",
+    es: "uno",
+  }),
+  word("n2", numbers, form("二", "に", "ni"), {
+    de: "zwei",
+    en: "two",
+    fr: "deux",
+    es: "dos",
+  }),
+  word("n3", numbers, form("三", "さん", "san"), {
+    de: "drei",
+    en: "three",
+    fr: "trois",
+    es: "tres",
+  }),
+  word("n4", numbers, form("四", "よん", "yon"), {
+    de: "vier",
+    en: "four",
+    fr: "quatre",
+    es: "cuatro",
+  }),
+  word("n5", numbers, form("五", "ご", "go"), {
+    de: "fünf",
+    en: "five",
+    fr: "cinq",
+    es: "cinco",
+  }),
+  word("n6", numbers, form("六", "ろく", "roku"), {
+    de: "sechs",
+    en: "six",
+    fr: "six",
+    es: "seis",
+  }),
+  word("n7", numbers, form("七", "なな", "nana"), {
+    de: "sieben",
+    en: "seven",
+    fr: "sept",
+    es: "siete",
+  }),
+  word("n8", numbers, form("八", "はち", "hachi"), {
+    de: "acht",
+    en: "eight",
+    fr: "huit",
+    es: "ocho",
+  }),
+  word("n9", numbers, form("九", "きゅう", "kyuu"), {
+    de: "neun",
+    en: "nine",
+    fr: "neuf",
+    es: "nueve",
+  }),
+  word("n10", numbers, form("十", "じゅう", "juu"), {
+    de: "zehn",
+    en: "ten",
+    fr: "dix",
+    es: "diez",
+  }),
+  word("n11", numbers, form("十一", "じゅういち", "juuichi"), {
+    de: "elf",
+    en: "eleven",
+    fr: "onze",
+    es: "once",
+  }),
+  word("n12", numbers, form("十二", "じゅうに", "juuni"), {
+    de: "zwölf",
+    en: "twelve",
+    fr: "douze",
+    es: "doce",
+  }),
+  word("n20", numbers, form("二十", "にじゅう", "nijuu"), {
+    de: "zwanzig",
+    en: "twenty",
+    fr: "vingt",
+    es: "veinte",
+  }),
+  word("n30", numbers, form("三十", "さんじゅう", "sanjuu"), {
+    de: "dreißig",
+    en: "thirty",
+    fr: "trente",
+    es: "treinta",
+  }),
+  word("n40", numbers, form("四十", "よんじゅう", "yonjuu"), {
+    de: "vierzig",
+    en: "forty",
+    fr: "quarante",
+    es: "cuarenta",
+  }),
+  word("n50", numbers, form("五十", "ごじゅう", "gojuu"), {
+    de: "fünfzig",
+    en: "fifty",
+    fr: "cinquante",
+    es: "cincuenta",
+  }),
+  word("n60", numbers, form("六十", "ろくじゅう", "rokujuu"), {
+    de: "sechzig",
+    en: "sixty",
+    fr: "soixante",
+    es: "sesenta",
+  }),
+  word("n70", numbers, form("七十", "ななじゅう", "nanajuu"), {
+    de: "siebzig",
+    en: "seventy",
+    fr: "soixante-dix",
+    es: "setenta",
+  }),
+  word("n80", numbers, form("八十", "はちじゅう", "hachijuu"), {
+    de: "achtzig",
+    en: "eighty",
+    fr: "quatre-vingts",
+    es: "ochenta",
+  }),
+  word("n90", numbers, form("九十", "きゅうじゅう", "kyuujuu"), {
+    de: "neunzig",
+    en: "ninety",
+    fr: "quatre-vingt-dix",
+    es: "noventa",
+  }),
+  word("n100", numbers, form("百", "ひゃく", "hyaku"), {
+    de: "hundert",
+    en: "one hundred",
+    fr: "cent",
+    es: "cien",
+  }),
+  word("n1000", numbers, form("千", "せん", "sen"), {
+    de: "tausend",
+    en: "one thousand",
+    fr: "mille",
+    es: "mil",
+  }),
+  word("n10000", numbers, form("万", "まん", "man"), {
+    de: "zehntausend",
+    en: "ten thousand",
+    fr: "dix mille",
+    es: "diez mil",
+  }),
+
+  word("mon", days, form("月曜日", "げつようび", "getsuyoubi"), {
+    de: "Montag",
+    en: "Monday",
+    fr: "lundi",
+    es: "lunes",
+  }),
+  word("tue", days, form("火曜日", "かようび", "kayoubi"), {
+    de: "Dienstag",
+    en: "Tuesday",
+    fr: "mardi",
+    es: "martes",
+  }),
+  word("wed", days, form("水曜日", "すいようび", "suiyoubi"), {
+    de: "Mittwoch",
+    en: "Wednesday",
+    fr: "mercredi",
+    es: "miércoles",
+  }),
+  word("thu", days, form("木曜日", "もくようび", "mokuyoubi"), {
+    de: "Donnerstag",
+    en: "Thursday",
+    fr: "jeudi",
+    es: "jueves",
+  }),
+  word("fri", days, form("金曜日", "きんようび", "kinyoubi"), {
+    de: "Freitag",
+    en: "Friday",
+    fr: "vendredi",
+    es: "viernes",
+  }),
+  word("sat", days, form("土曜日", "どようび", "doyoubi"), {
+    de: "Samstag",
+    en: "Saturday",
+    fr: "samedi",
+    es: "sábado",
+  }),
+  word("sun", days, form("日曜日", "にちようび", "nichiyoubi"), {
+    de: "Sonntag",
+    en: "Sunday",
+    fr: "dimanche",
+    es: "domingo",
+  }),
+
+  word("jan", months, form("一月", "いちがつ", "ichigatsu"), {
+    de: "Januar",
+    en: "January",
+    fr: "janvier",
+    es: "enero",
+  }),
+  word("feb", months, form("二月", "にがつ", "nigatsu"), {
+    de: "Februar",
+    en: "February",
+    fr: "février",
+    es: "febrero",
+  }),
+  word("mar", months, form("三月", "さんがつ", "sangatsu"), {
+    de: "März",
+    en: "March",
+    fr: "mars",
+    es: "marzo",
+  }),
+  word("apr", months, form("四月", "しがつ", "shigatsu"), {
+    de: "April",
+    en: "April",
+    fr: "avril",
+    es: "abril",
+  }),
+  word("may", months, form("五月", "ごがつ", "gogatsu"), {
+    de: "Mai",
+    en: "May",
+    fr: "mai",
+    es: "mayo",
+  }),
+  word("jun", months, form("六月", "ろくがつ", "rokugatsu"), {
+    de: "Juni",
+    en: "June",
+    fr: "juin",
+    es: "junio",
+  }),
+  word("jul", months, form("七月", "しちがつ", "shichigatsu"), {
+    de: "Juli",
+    en: "July",
+    fr: "juillet",
+    es: "julio",
+  }),
+  word("aug", months, form("八月", "はちがつ", "hachigatsu"), {
+    de: "August",
+    en: "August",
+    fr: "août",
+    es: "agosto",
+  }),
+  word("sep", months, form("九月", "くがつ", "kugatsu"), {
+    de: "September",
+    en: "September",
+    fr: "septembre",
+    es: "septiembre",
+  }),
+  word("oct", months, form("十月", "じゅうがつ", "juugatsu"), {
+    de: "Oktober",
+    en: "October",
+    fr: "octobre",
+    es: "octubre",
+  }),
+  word("nov", months, form("十一月", "じゅういちがつ", "juuichigatsu"), {
+    de: "November",
+    en: "November",
+    fr: "novembre",
+    es: "noviembre",
+  }),
+  word("dec", months, form("十二月", "じゅうにがつ", "juunigatsu"), {
+    de: "Dezember",
+    en: "December",
+    fr: "décembre",
+    es: "diciembre",
   }),
 ];

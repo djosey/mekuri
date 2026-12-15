@@ -12,46 +12,70 @@ function loadSettings() {
   }
 }
 
-function initialEnabled() {
-  const saved = loadSettings();
+function settingsFrom(saved) {
   const allowed = new Set(languages.map((lang) => lang.id));
   const fromSaved = Array.isArray(saved?.langs)
     ? saved.langs.filter((id) => allowed.has(id))
     : [];
-  if (!fromSaved.length) return languages.map((lang) => lang.id);
-  return languages.map((lang) => lang.id).filter((id) => fromSaved.includes(id));
+  const marks = {};
+  if (saved?.marks && typeof saved.marks === "object") {
+    for (const [key, value] of Object.entries(saved.marks)) {
+      if (value === "green" || value === "red") marks[key] = value;
+    }
+  }
+  const size = Number(saved?.setSize);
+  return {
+    langs: fromSaved.length
+      ? languages.map((lang) => lang.id).filter((id) => fromSaved.includes(id))
+      : languages.map((lang) => lang.id),
+    kana: typeof saved?.kana === "boolean" ? saved.kana : true,
+    kanji: Boolean(saved?.kanji),
+    phonetic: Boolean(saved?.phonetic),
+    flipWords: Boolean(saved?.flipWords),
+    marks,
+    filter: saved?.filter === "green" || saved?.filter === "red" || saved?.filter === "set" ? saved.filter : "all",
+    setKeys: Array.isArray(saved?.setKeys)
+      ? saved.setKeys.filter((key) => typeof key === "string" && key.split("|").length === 3)
+      : [],
+    setSize: Number.isInteger(size) && size >= 1 ? size : 10,
+    savedAt: typeof saved?.savedAt === "number" ? saved.savedAt : 0,
+  };
+}
+
+function studyStamp(saved) {
+  if (!saved || typeof saved !== "object") return 0;
+  if (typeof saved.savedAt === "number" && saved.savedAt > 0) return saved.savedAt;
+  const markCount = saved.marks && typeof saved.marks === "object" ? Object.keys(saved.marks).length : 0;
+  const setCount = Array.isArray(saved.setKeys) ? saved.setKeys.length : 0;
+  return markCount || setCount ? Date.now() : 0;
+}
+
+function initialEnabled() {
+  return settingsFrom(loadSettings()).langs;
 }
 
 function initialFlag(key) {
-  const saved = loadSettings();
-  return Boolean(saved?.[key]);
+  return Boolean(settingsFrom(loadSettings())[key]);
+}
+
+function initialKana() {
+  return settingsFrom(loadSettings()).kana;
 }
 
 function initialMarks() {
-  const saved = loadSettings()?.marks;
-  if (!saved || typeof saved !== "object") return {};
-  const marks = {};
-  for (const [key, value] of Object.entries(saved)) {
-    if (value === "green" || value === "red") marks[key] = value;
-  }
-  return marks;
+  return settingsFrom(loadSettings()).marks;
 }
 
 function initialFilter() {
-  const saved = loadSettings()?.filter;
-  return saved === "green" || saved === "red" || saved === "set" ? saved : "all";
+  return settingsFrom(loadSettings()).filter;
 }
 
 function initialSetSize() {
-  const size = Number(loadSettings()?.setSize);
-  if (!Number.isInteger(size) || size < 1) return 10;
-  return size;
+  return settingsFrom(loadSettings()).setSize;
 }
 
 function initialSet() {
-  const saved = loadSettings()?.setKeys;
-  if (!Array.isArray(saved)) return [];
-  return saved.filter((key) => typeof key === "string" && key.split("|").length === 3);
+  return settingsFrom(loadSettings()).setKeys;
 }
 
 function pick(list) {
@@ -154,15 +178,19 @@ function languageById(id) {
   return languages.find((lang) => lang.id === id);
 }
 
-function FormLine({ label, form, showKanji, showPhonetic, primary }) {
+function FormLine({ label, form, showKana, showKanji, showPhonetic, primary }) {
+  const kanaVisible = showKana || !form.kanji;
+  const kanjiVisible = Boolean(showKanji && form.kanji);
   return (
     <div className={primary ? "form-line is-primary" : "form-line"}>
-      <p className="form-label">{label}</p>
-      <p className="kana" lang="ja">
-        {form.kana}
-      </p>
-      {showKanji && form.kanji ? (
-        <p className="kanji" lang="ja">
+      {label ? <p className="form-label">{label}</p> : null}
+      {kanaVisible ? (
+        <p className="kana" lang="ja">
+          {form.kana}
+        </p>
+      ) : null}
+      {kanjiVisible ? (
+        <p className={showKana ? "kanji" : "kanji is-lead"} lang="ja">
           {form.kanji}
         </p>
       ) : null}
@@ -171,20 +199,22 @@ function FormLine({ label, form, showKanji, showPhonetic, primary }) {
   );
 }
 
-function JapaneseBlock({ verb, showKanji, showPhonetic, showDictionary, compact = false }) {
+function JapaneseBlock({ verb, showKana, showKanji, showPhonetic, showDictionary, compact = false }) {
   return (
     <div className={compact ? "ja is-recap" : "ja"}>
       <FormLine
-        label="ます"
+        label={verb.dictionary ? "ます" : null}
         form={verb.polite}
+        showKana={showKana}
         showKanji={showKanji}
         showPhonetic={showPhonetic}
         primary
       />
-      {showDictionary ? (
+      {showDictionary && verb.dictionary ? (
         <FormLine
           label="dictionary"
           form={verb.dictionary}
+          showKana={showKana}
           showKanji={showKanji}
           showPhonetic={showPhonetic}
         />
@@ -244,9 +274,10 @@ function nextWordFace(face) {
   return wordFaces[(index + 1) % wordFaces.length];
 }
 
-function wordFaceText(verb, face) {
-  if (face === "ja") return verb.polite.kana;
-  return verb[face];
+function wordFaceText(verb, face, showKana, showKanji) {
+  if (face !== "ja") return verb[face];
+  if (showKanji && verb.polite.kanji && !showKana) return verb.polite.kanji;
+  return verb.polite.kana;
 }
 
 function wordFaceLabel(face) {
@@ -286,7 +317,16 @@ function StackedBar({ stats, label }) {
   );
 }
 
-function MarkBoard({ marks, enabled, flipWords, onToggleFlipWords, onCycleMark, onStartCategorySet }) {
+function MarkBoard({
+  marks,
+  enabled,
+  flipWords,
+  showKana,
+  showKanji,
+  onToggleFlipWords,
+  onCycleMark,
+  onStartCategorySet,
+}) {
   const [faces, setFaces] = useState({});
   const groups = verbGroups();
 
@@ -321,7 +361,7 @@ function MarkBoard({ marks, enabled, flipWords, onToggleFlipWords, onCycleMark, 
           type="button"
           className={flipWords ? "toggle is-on" : "toggle"}
           aria-pressed={flipWords}
-          title="Click a verb to show the next language. Japanese is kana."
+          title="Click a word to show the next language. Japanese follows the Kana and Kanji toggles."
           onClick={onToggleFlipWords}
         >
           Flip the word
@@ -329,8 +369,8 @@ function MarkBoard({ marks, enabled, flipWords, onToggleFlipWords, onCycleMark, 
       </div>
       <p className="board-note">
         {flipWords
-          ? "Click a verb to move through German, English, French, Spanish, and Japanese. Japanese is kana. Click a box to set a check, an X, or clear it."
-          : "Click a box to set a check, an X, or clear that one card. Flip the word to read each verb in another language."}
+          ? "Click a word to move through German, English, French, Spanish, and Japanese. Japanese follows the Kana and Kanji toggles. Click a box to set a check, an X, or clear it."
+          : "Click a box to set a check, an X, or clear that one card. Flip the word to read each word in another language."}
       </p>
       <div className="board-bars">
         {languages.map((lang) => {
@@ -364,12 +404,12 @@ function MarkBoard({ marks, enabled, flipWords, onToggleFlipWords, onCycleMark, 
       <div className="board-scroll">
         <table className="board-table">
           <caption className="sr">
-            Every card for each verb. Columns are the language, then whether the prompt is in that language or in Japanese.
+            Every card for each word. Columns are the language, then whether the prompt is in that language or in Japanese.
           </caption>
           <thead>
             <tr>
               <th className="verb-col" scope="col">
-                Verb
+                Word
               </th>
               {languages.flatMap((lang) =>
                 directions.map((direction) => (
@@ -408,7 +448,7 @@ function MarkBoard({ marks, enabled, flipWords, onToggleFlipWords, onCycleMark, 
                 </tr>
                 {group.verbs.map((item) => {
                   const face = flipWords ? faces[item.id] ?? "en" : "en";
-                  const faceText = wordFaceText(item, face);
+                  const faceText = wordFaceText(item, face, showKana, showKanji);
                   return (
                   <tr key={item.id}>
                     <th className="verb-col" scope="row">
@@ -493,6 +533,7 @@ function XIcon() {
 
 export default function App() {
   const [enabled, setEnabled] = useState(initialEnabled);
+  const [showKana, setShowKana] = useState(initialKana);
   const [showKanji, setShowKanji] = useState(() => initialFlag("kanji"));
   const [showPhonetic, setShowPhonetic] = useState(() => initialFlag("phonetic"));
   const [flipWords, setFlipWords] = useState(() => initialFlag("flipWords"));
@@ -501,27 +542,121 @@ export default function App() {
   const [setKeys, setSetKeys] = useState(initialSet);
   const [setSize, setSetSize] = useState(initialSetSize);
   const stageRef = useRef(null);
+  const liveRef = useRef(null);
+  const serverOk = useRef(false);
+  const [backupReady, setBackupReady] = useState(false);
+  const [backupNote, setBackupNote] = useState(
+    "Your marks are saved on this computer, so another browser can open them.",
+  );
   const [card, setCard] = useState(() =>
     dealNext(initialEnabled(), initialMarks(), initialFilter(), null, initialSet()),
   );
   const [flipped, setFlipped] = useState(false);
   const [animate, setAnimate] = useState(true);
 
-  useEffect(() => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        langs: enabled,
-        kanji: showKanji,
-        phonetic: showPhonetic,
-        flipWords,
-        marks,
-        filter,
-        setKeys,
-        setSize,
-      }),
+  liveRef.current = {
+    langs: enabled,
+    kana: showKana,
+    kanji: showKanji,
+    phonetic: showPhonetic,
+    flipWords,
+    marks,
+    filter,
+    setKeys,
+    setSize,
+  };
+
+  function matchesLive(saved) {
+    const next = settingsFrom(saved);
+    const live = liveRef.current;
+    return (
+      JSON.stringify(next.langs) === JSON.stringify(live.langs) &&
+      next.kana === live.kana &&
+      next.kanji === live.kanji &&
+      next.phonetic === live.phonetic &&
+      next.flipWords === live.flipWords &&
+      next.filter === live.filter &&
+      next.setSize === live.setSize &&
+      JSON.stringify(next.setKeys) === JSON.stringify(live.setKeys) &&
+      JSON.stringify(next.marks) === JSON.stringify(live.marks)
     );
-  }, [enabled, showKanji, showPhonetic, flipWords, marks, filter, setKeys, setSize]);
+  }
+
+  function applySettings(saved) {
+    const next = settingsFrom(saved);
+    setEnabled(next.langs);
+    setShowKana(next.kana);
+    setShowKanji(next.kanji);
+    setShowPhonetic(next.phonetic);
+    setFlipWords(next.flipWords);
+    setMarks(next.marks);
+    setFilter(next.filter);
+    setSetKeys(next.setKeys);
+    setSetSize(next.setSize);
+    setFlipped(false);
+    setAnimate(false);
+    setCard(dealNext(next.langs, next.marks, next.filter, null, next.setKeys));
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => setAnimate(true));
+    });
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const local = loadSettings();
+      const localAt = studyStamp(local);
+      let remote = null;
+      try {
+        const response = await fetch("/api/state", { cache: "no-store" });
+        if (response.ok) {
+          remote = await response.json();
+          serverOk.current = true;
+        }
+      } catch {
+        remote = null;
+      }
+      if (cancelled) return;
+      if (!remote || typeof remote !== "object") remote = null;
+      const remoteAt = studyStamp(remote);
+      if (remote && remoteAt > localAt) {
+        if (!matchesLive(remote)) applySettings(remote);
+        setBackupNote("Brought your saved marks over to this browser.");
+      } else if (local && localAt > 0 && !matchesLive(local)) {
+        applySettings(local);
+      }
+      setBackupReady(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!backupReady) return;
+    const snapshot = {
+      savedAt: Date.now(),
+      langs: enabled,
+      kana: showKana,
+      kanji: showKanji,
+      phonetic: showPhonetic,
+      flipWords,
+      marks,
+      filter,
+      setKeys,
+      setSize,
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+    if (!serverOk.current) return undefined;
+    const handle = setTimeout(() => {
+      fetch("/api/state", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(snapshot),
+      }).catch(() => {});
+    }, 300);
+    return () => clearTimeout(handle);
+  }, [backupReady, enabled, showKana, showKanji, showPhonetic, flipWords, marks, filter, setKeys, setSize]);
 
   useEffect(() => {
     setCard((current) => {
@@ -617,6 +752,16 @@ export default function App() {
     beginSet(categorySetKeys(category, enabled));
   }
 
+  function toggleKana() {
+    if (showKana && !showKanji) setShowKanji(true);
+    setShowKana((value) => !value);
+  }
+
+  function toggleKanji() {
+    if (showKanji && !showKana) setShowKana(true);
+    setShowKanji((value) => !value);
+  }
+
   function applyMarks(nextMarks) {
     setMarks(nextMarks);
     const pool = poolFor(enabled, nextMarks, filter, setKeys);
@@ -696,9 +841,9 @@ export default function App() {
       <div className="side">
       <header className="mast">
         <p className="eyebrow">Flashcards</p>
-        <h1>Verbs, one flip at a time.</h1>
+        <h1>One flip at a time.</h1>
         <p className="lede">
-          {verbs.length} verbs. One side is Japanese. The other is whichever of German,
+          Verbs, numbers, days, and months. One side is Japanese. The other is whichever of German,
           English, French, and Spanish you leave on. Tap the card to flip it.
         </p>
       </header>
@@ -851,6 +996,7 @@ export default function App() {
               Set all cards to X
             </button>
           </div>
+          <p className="backup-note">{backupNote}</p>
         </div>
       </section>
       </div>
@@ -859,14 +1005,21 @@ export default function App() {
         <div className="script-bar">
           <h2>Japanese on the card</h2>
           <div className="toggles" role="group" aria-label="Japanese script">
-            <span className="chip-lock" title="Hiragana and katakana stay visible">
+            <button
+              type="button"
+              className={showKana ? "toggle is-on" : "toggle"}
+              aria-pressed={showKana}
+              title="Hiragana and katakana"
+              onClick={toggleKana}
+            >
               Kana
-            </span>
+            </button>
             <button
               type="button"
               className={showKanji ? "toggle is-on" : "toggle"}
               aria-pressed={showKanji}
-              onClick={() => setShowKanji((value) => !value)}
+              title="Kanji"
+              onClick={toggleKanji}
             >
               Kanji
             </button>
@@ -907,6 +1060,7 @@ export default function App() {
               ) : (
                 <JapaneseBlock
                   verb={verb}
+                  showKana={showKana}
                   showKanji={showKanji}
                   showPhonetic={showPhonetic}
                   showDictionary={false}
@@ -928,6 +1082,7 @@ export default function App() {
               {toJapanese ? (
                 <JapaneseBlock
                   verb={verb}
+                  showKana={showKana}
                   showKanji={showKanji}
                   showPhonetic={showPhonetic}
                   showDictionary
@@ -940,6 +1095,7 @@ export default function App() {
               {!toJapanese ? (
                 <JapaneseBlock
                   verb={verb}
+                  showKana={showKana}
                   showKanji={showKanji}
                   showPhonetic={showPhonetic}
                   showDictionary
@@ -1011,6 +1167,8 @@ export default function App() {
         marks={marks}
         enabled={enabled}
         flipWords={flipWords}
+        showKana={showKana}
+        showKanji={showKanji}
         onToggleFlipWords={() => setFlipWords((value) => !value)}
         onCycleMark={cycleCardMark}
         onStartCategorySet={startCategorySet}
