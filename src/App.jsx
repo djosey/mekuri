@@ -843,7 +843,7 @@ export default function App() {
         <p className="eyebrow">Flashcards</p>
         <h1>One flip at a time.</h1>
         <p className="lede">
-          Verbs, numbers, days, and months. One side is Japanese. The other is whichever of German,
+          Verbs, numbers, days, months, and family. One side is Japanese. The other is whichever of German,
           English, French, and Spanish you leave on. Tap the card to flip it.
         </p>
       </header>

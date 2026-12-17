@@ -13,6 +13,7 @@ const shopping = "Shopping and social activities";
 const numbers = "Numbers";
 const days = "Days of the week";
 const months = "Months of the year";
+const family = "Family members";
 
 function verb(category, polite, dictionary, glosses) {
   return {
@@ -621,5 +622,162 @@ export const verbs = [
     en: "December",
     fr: "décembre",
     es: "diciembre",
+  }),
+
+  word("fam-kazoku", family, form("家族", "かぞく", "kazoku"), {
+    de: "Familie",
+    en: "family",
+    fr: "famille",
+    es: "familia",
+  }),
+  word("fam-ryoushin", family, form("両親", "りょうしん", "ryoushin"), {
+    de: "Eltern",
+    en: "parents",
+    fr: "parents",
+    es: "padres",
+  }),
+  word("fam-chichi", family, form("父", "ちち", "chichi"), {
+    de: "mein Vater",
+    en: "my father",
+    fr: "mon père",
+    es: "mi padre",
+  }),
+  word("fam-otousan", family, form("お父さん", "おとうさん", "otousan"), {
+    de: "Vater",
+    en: "father",
+    fr: "père",
+    es: "padre",
+  }),
+  word("fam-haha", family, form("母", "はは", "haha"), {
+    de: "meine Mutter",
+    en: "my mother",
+    fr: "ma mère",
+    es: "mi madre",
+  }),
+  word("fam-okaasan", family, form("お母さん", "おかあさん", "okaasan"), {
+    de: "Mutter",
+    en: "mother",
+    fr: "mère",
+    es: "madre",
+  }),
+  word("fam-ani", family, form("兄", "あに", "ani"), {
+    de: "mein älterer Bruder",
+    en: "my older brother",
+    fr: "mon grand frère",
+    es: "mi hermano mayor",
+  }),
+  word("fam-oniisan", family, form("お兄さん", "おにいさん", "oniisan"), {
+    de: "älterer Bruder",
+    en: "older brother",
+    fr: "grand frère",
+    es: "hermano mayor",
+  }),
+  word("fam-ane", family, form("姉", "あね", "ane"), {
+    de: "meine ältere Schwester",
+    en: "my older sister",
+    fr: "ma grande sœur",
+    es: "mi hermana mayor",
+  }),
+  word("fam-oneesan", family, form("お姉さん", "おねえさん", "oneesan"), {
+    de: "ältere Schwester",
+    en: "older sister",
+    fr: "grande sœur",
+    es: "hermana mayor",
+  }),
+  word("fam-otouto", family, form("弟", "おとうと", "otouto"), {
+    de: "jüngerer Bruder",
+    en: "younger brother",
+    fr: "petit frère",
+    es: "hermano menor",
+  }),
+  word("fam-imouto", family, form("妹", "いもうと", "imouto"), {
+    de: "jüngere Schwester",
+    en: "younger sister",
+    fr: "petite sœur",
+    es: "hermana menor",
+  }),
+  word("fam-sofu", family, form("祖父", "そふ", "sofu"), {
+    de: "mein Großvater",
+    en: "my grandfather",
+    fr: "mon grand-père",
+    es: "mi abuelo",
+  }),
+  word("fam-ojiisan", family, form("お祖父さん", "おじいさん", "ojiisan"), {
+    de: "Großvater",
+    en: "grandfather",
+    fr: "grand-père",
+    es: "abuelo",
+  }),
+  word("fam-sobo", family, form("祖母", "そぼ", "sobo"), {
+    de: "meine Großmutter",
+    en: "my grandmother",
+    fr: "ma grand-mère",
+    es: "mi abuela",
+  }),
+  word("fam-obaasan", family, form("お祖母さん", "おばあさん", "obaasan"), {
+    de: "Großmutter",
+    en: "grandmother",
+    fr: "grand-mère",
+    es: "abuela",
+  }),
+  word("fam-oji", family, form("叔父", "おじ", "oji"), {
+    de: "mein Onkel",
+    en: "my uncle",
+    fr: "mon oncle",
+    es: "mi tío",
+  }),
+  word("fam-ojisan", family, form("叔父さん", "おじさん", "ojisan"), {
+    de: "Onkel",
+    en: "uncle",
+    fr: "oncle",
+    es: "tío",
+  }),
+  word("fam-oba", family, form("叔母", "おば", "oba"), {
+    de: "meine Tante",
+    en: "my aunt",
+    fr: "ma tante",
+    es: "mi tía",
+  }),
+  word("fam-obasan", family, form("叔母さん", "おばさん", "obasan"), {
+    de: "Tante",
+    en: "aunt",
+    fr: "tante",
+    es: "tía",
+  }),
+  word("fam-otto", family, form("夫", "おっと", "otto"), {
+    de: "Ehemann",
+    en: "husband",
+    fr: "mari",
+    es: "esposo",
+  }),
+  word("fam-tsuma", family, form("妻", "つま", "tsuma"), {
+    de: "Ehefrau",
+    en: "wife",
+    fr: "épouse",
+    es: "esposa",
+  }),
+  word("fam-musuko", family, form("息子", "むすこ", "musuko"), {
+    de: "Sohn",
+    en: "son",
+    fr: "fils",
+    es: "hijo",
+  }),
+  word("fam-musume", family, form("娘", "むすめ", "musume"), {
+    de: "Tochter",
+    en: "daughter",
+    fr: "fille",
+    es: "hija",
+  }),
+  word("fam-kodomo", family, form("子供", "こども", "kodomo"), {
+    de: "Kind",
+    en: "child",
+    fr: "enfant",
+    es: "niño",
+  }),
+  word("fam-kyoudai", family, form("兄弟", "きょうだい", "kyoudai"), {
+    de: "Geschwister",
+    en: "siblings",
+    fr: "frères et sœurs",
+    es: "hermanos",
   }),
 ];
